@@ -20,11 +20,14 @@ $AgentPath  = Join-Path $BaseDir 'agent.ps1'
 $ConfigPath = Join-Path $BaseDir 'config.json'
 $LogPath    = Join-Path $BaseDir 'agent.log'
 $TaskName   = 'McpGatewayAgent'
-$CurrentUser = "$env:USERDOMAIN\$env:USERNAME"
 
 # Default onboarding: request one UAC confirmation, then continue elevated.
+# Resolve the real Windows identity (MACHINE\User or DOMAIN\User) instead of
+# "$env:USERDOMAIN\$env:USERNAME", which becomes "WORKGROUP\<user>" in OpenSSH
+# sessions and fails Register-ScheduledTask with HRESULT 0x80070534.
 $identity  = [Security.Principal.WindowsIdentity]::GetCurrent()
 $principal = New-Object Security.Principal.WindowsPrincipal($identity)
+$CurrentUser = if ($identity.Name) { $identity.Name } else { "$env:USERDOMAIN\$env:USERNAME" }
 if (-not $principal.IsInRole([Security.Principal.WindowsBuiltInRole]::Administrator)) {
     Write-Host 'Requesting administrator permission for lock-screen support (UAC)...' -ForegroundColor Yellow
     $serverHttp = ($Server -replace '^wss://', 'https://' -replace '^ws://', 'http://') -replace '/agent$', ''
